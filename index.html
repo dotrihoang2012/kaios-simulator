@@ -4381,11 +4381,12 @@ function handleBwBack(keyName = 'BACK') {
   } else {
     clearTimeout(_bwBackToastTimer);
     _bwBackToastCount = 0;
-    if (openApp?.url) {
-      animateCloseApp('view-open-app', () => { closeBwWebView(); });
-    } else {
-      closeBwWebView();
-    }
+    if (bwCurrentUrl) bwLastUrl = bwCurrentUrl;
+    animateCloseApp('view-open-app', () => {
+      _bwCloseWebviewCommon(() => {
+        returnToOrigin();
+      }, true);
+    });
   }
 }
 
