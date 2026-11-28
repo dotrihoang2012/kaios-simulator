@@ -2921,6 +2921,7 @@ function pressEnd() {
   if (isBwVolOpen()) { _bwVolClose(); return; }
   if (view === 'browser-search') { closeBwSearch(); return; }
   if (view === 'app-open' && openApp?.id === 'browser' && isBwDialogOpen()) { closeBwDialog(); return; }
+  if (view === 'app-open' && openApp?.id === 'browser' && bwMode === 'home' && bwLastUrl) { _bwReturnToWeb(); return; }
   
   // Instant minimize (Go Home) for any open app
   if (view === 'app-open') {
@@ -4293,7 +4294,7 @@ function openBwWebView(url) {
   document.getElementById('bw-iframe').style.pointerEvents = 'none'; // physical mouse off; virtual cursor only
 }
 
-function _bwCloseWebviewCommon() {
+function _bwCloseWebviewCommon(onDone, immediate) {
   _bwCleanupOverlays();
   document.getElementById('bw-tips-badge').classList.remove('visible');
   _bwExitScrollMode();
@@ -4302,7 +4303,7 @@ function _bwCloseWebviewCommon() {
   _bwResetZoomStyles();
   bwMode = 'home';
   bwCurrentUrl = '';
-  animateCloseApp('bw-webview-wrap', () => {
+  const _finish = () => {
     const _f = document.getElementById('bw-iframe');
     if (_f) {
       _f.style.pointerEvents = '';
@@ -4318,7 +4319,14 @@ function _bwCloseWebviewCommon() {
     _sk.style.backgroundImage = '';
     _sk.style.color = '';
     document.getElementById('bw-nav').classList.remove('visible');
-  });
+    if (typeof onDone === 'function') onDone();
+  };
+  if (immediate) {
+    document.getElementById('bw-webview-wrap')?.classList.remove('visible', 'app-opening', 'app-closing');
+    _finish();
+  } else {
+    animateCloseApp('bw-webview-wrap', _finish);
+  }
 }
 
 // Return từ browser home về web mode — hỗ trợ cả trang search results lẫn URL thường
@@ -4328,18 +4336,22 @@ function _bwReturnToWeb() {
   else openBwWebView(bwLastUrl);
 }
 
-// Home nav button: saves URL và chuyển về browser home
+// Home nav button: saves URL và chuyển về browser home ngay lập tức (không hiệu ứng)
 function _bwNavHome() {
   if (bwCurrentUrl) bwLastUrl = bwCurrentUrl;
-  _bwCloseWebviewCommon();
-  bwFocus = 0;
-  if (openApp?.url) {
-    openApp = APPS.find(a => a.id === 'browser') || openApp;
-    document.getElementById('oa-header').style.display = 'none';
-    buildBrowserView();
-  }
-  document.getElementById('statusbar').classList.add('bw-sb');
-  renderBw();
+  _bwCloseWebviewCommon(() => {
+    bwFocus = 0;
+    if (openApp?.url) {
+      openApp = APPS.find(a => a.id === 'browser') || openApp;
+      document.getElementById('oa-header').style.display = 'none';
+      buildBrowserView();
+    } else if (!document.getElementById('bw-grid')) {
+      buildBrowserView();
+    } else {
+      document.getElementById('statusbar').classList.add('bw-sb');
+      renderBw();
+    }
+  }, true);
 }
 
 let _bwBackToastTimer = null;
@@ -4390,15 +4402,15 @@ function _minimizeBrowser() {
 // Back/End key: đóng và về đúng màn hình (browser home nếu là browser app, main home nếu là URL app)
 function closeBwWebView() {
   if (bwCurrentUrl) bwLastUrl = bwCurrentUrl;
-  _bwCloseWebviewCommon();
-  if (openApp?.id === 'browser') {
-    bwFocus = 0;
-    document.getElementById('statusbar').classList.add('bw-sb');
-    bwMode = 'home';
-    buildBrowserView();
-  } else {
-    returnToOrigin();
-  }
+  _bwCloseWebviewCommon(() => {
+    if (openApp?.id === 'browser') {
+      bwFocus = 0;
+      bwMode = 'home';
+      buildBrowserView();
+    } else {
+      returnToOrigin();
+    }
+  });
 }
 
 // Leave an app via Back/Quit: return to the App Menu if launched from there, else Home.
@@ -5365,7 +5377,7 @@ function pressRight() {
   if (view === 'app-open' && openApp?.type === 'folder') { return; }
   if (view === 'app-open' && openApp?.id === 'browser') {
     if (isBwDialogOpen()) { if (_bwDialogConfirm) _bwDialogConfirm(); closeBwDialog(); return; }
-    if (bwMode === 'web') { closeBwWebView(); return; }
+    if (bwMode === 'web') { _bwMenuOpen(); return; }
     const _unpinTile = BW_TILES[bwFocus];
     if (_unpinTile && !_unpinTile.builtin && _unpinTile.label) {
       openBwDialog('Confirmation', `Unpin website ${_unpinTile.label}?`, 'Unpin', () => {
@@ -5461,6 +5473,7 @@ function pressBack() {
   if (isBwVolOpen())               { _bwVolClose();     return; }
   if (view === 'browser-search')   { closeBwSearch();   return; }
   if (view === 'app-open' && openApp?.id === 'browser' && isBwDialogOpen()) { closeBwDialog(); return; }
+  if (view === 'app-open' && openApp?.id === 'browser' && bwMode === 'home' && bwLastUrl) { _bwReturnToWeb(); return; }
   if (view === 'app-open' && openApp?.id === 'browser' && bwMode === 'web') { handleBwBack(); return; }
   if (view === 'app-open' && openApp?.url && bwMode === 'web') { handleBwBack(); return; }
   if (view === 'instant-settings') { closeIS();         return; }
@@ -5514,8 +5527,7 @@ function softLeft() {
   if (view === 'home')             { showStub('Notices', 'notifications');   return; }
   if (view === 'browser-search')   { closeBwSearch();                        return; }
   if (view === 'app-open' && openApp?.id === 'browser' && isBwDialogOpen()) { closeBwDialog(); return; }
-  if (view === 'app-open' && openApp?.id === 'browser' && bwMode === 'web') { _bwMenuOpen(); return; }
-  if (view === 'app-open' && openApp?.url && bwMode === 'web') { _bwNavHome(); return; }
+  if (view === 'app-open' && (openApp?.id === 'browser' || openApp?.url) && bwMode === 'web') { _bwNavHome(); return; }
   if (view === 'app-open' && openApp?.id === 'browser' && bwMode === 'home') { _bwReturnToWeb(); return; }
   if (view === 'app-open' && !openApp?.url && openApp?.id !== 'browser' && openApp?.type !== 'folder') return;
   if (view === 'app-open')         { pressBack();                            return; }
