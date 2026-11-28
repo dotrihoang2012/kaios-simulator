@@ -4382,10 +4382,9 @@ function handleBwBack(keyName = 'BACK') {
     clearTimeout(_bwBackToastTimer);
     _bwBackToastCount = 0;
     if (bwCurrentUrl) bwLastUrl = bwCurrentUrl;
-    animateCloseApp('view-open-app', () => {
-      _bwCloseWebviewCommon(() => {
-        returnToOrigin();
-      }, true);
+    document.getElementById('view-open-app')?.classList.remove('visible');
+    _bwCloseWebviewCommon(() => {
+      returnToOrigin();
     });
   }
 }
